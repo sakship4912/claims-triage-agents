@@ -1,0 +1,46 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: python -m pytest -q
+
+  kubernetes:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip }
+      - run: pip install httpx==0.29.0
+      - run: docker compose build
+      - run: |
+          curl -fsSLo kind https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          sudo install kind /usr/local/bin/kind
+          kind create cluster --name claims --wait 120s
+          kind load docker-image policy-agent:local claims-service:local --name claims
+      - run: |
+          kubectl apply -f k8s/
+          kubectl rollout status deployment/policy-agent --timeout=120s
+          kubectl rollout status deployment/claims-service --timeout=120s
+      - name: Smoke test
+        run: |
+          kubectl port-forward service/claims-service 8000:8000 &
+          sleep 3
+          python smoke.py
+      - if: failure()
+        run: |
+          kubectl get pods
+          kubectl describe pods
+          kubectl logs -l app=claims-service --tail=50
+          kubectl logs -l app=policy-agent --tail=50

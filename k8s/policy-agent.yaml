@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: policy-agent
+data:
+  PUBLIC_URL: http://policy-agent:8001
+  ANSWER_SOURCE: sample # change to "live" to ask the deployed Policy Q&A Assistant
+  POLICY_QA_URL: https://policy-qa-assistant-f92l.onrender.com
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: policy-agent
+spec:
+  replicas: 2 # safe: this service keeps nothing between requests
+  selector:
+    matchLabels: { app: policy-agent }
+  template:
+    metadata:
+      labels: { app: policy-agent }
+    spec:
+      containers:
+        - name: policy-agent
+          image: policy-agent:local
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8001 }]
+          envFrom: [{ configMapRef: { name: policy-agent } }]
+          readinessProbe:
+            httpGet: { path: /health, port: 8001 }
+          livenessProbe:
+            httpGet: { path: /health, port: 8001 }
+            initialDelaySeconds: 15
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: policy-agent
+spec:
+  selector: { app: policy-agent }
+  ports: [{ port: 8001 }]

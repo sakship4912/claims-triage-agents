@@ -1,0 +1,15 @@
+services:
+  policy-agent:
+    image: policy-agent:local
+    build: { context: ., target: policy-agent }
+    environment:
+      PUBLIC_URL: http://policy-agent:8001
+      ANSWER_SOURCE: ${ANSWER_SOURCE:-sample}
+      POLICY_QA_URL: https://policy-qa-assistant-f92l.onrender.com
+  claims-service:
+    image: claims-service:local
+    build: { context: ., target: claims-service }
+    environment:
+      POLICY_AGENT_URL: http://policy-agent:8001
+    ports: ["8000:8000"]
+    depends_on: [policy-agent]
